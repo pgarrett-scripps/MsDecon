@@ -7,7 +7,7 @@ from typing import List, Tuple, Literal
 from .graph_ops import construct_graph
 from .navigation import navigate_left, navigate_right
 from .data_structures import DeconvolutedPeak
-from .constants import NEUTRON_MASS, PROTON_MASS, AVERAGINE_PEPTIDE_ISOTOPE_MASS
+from .constants import NEUTRON_MASS, PROTON_MASS, AVERAGINE_PEPTIDE_NEUTRON_MASS, C13_NEUTRON_MASS
 
 
 def deconvolute(
@@ -17,7 +17,7 @@ def deconvolute(
         charge_range: Tuple[int, int] = (1, 3),
         max_left_decrease: float = 0.6,
         max_right_decrease: float = 0.9,
-        isotope_mass: float = AVERAGINE_PEPTIDE_ISOTOPE_MASS,
+        isotope_mass: float = C13_NEUTRON_MASS,
         charge_carrier: float = PROTON_MASS
 ) -> List[DeconvolutedPeak]:
     """
@@ -38,11 +38,12 @@ def deconvolute(
     Returns:
         A list of DeconvolutedPeak objects containing identified isotopic envelopes.
     """
-    graph = construct_graph(peaks, tolerance, tolerance_type, charge_range, isotope_mass)
+    graph = construct_graph(peaks=peaks, tolerance=tolerance, tolerance_type=tolerance_type, 
+                            charge_range=charge_range, isotope_mass=isotope_mass)
 
     # For quick peak lookup
     indexed_peaks = {i: p for i, p in enumerate(peaks)}
-    dpeaks = []
+    dpeaks: List[DeconvolutedPeak] = []
 
     # Sort peaks by intensity descending
     sorted_peaks = sorted(range(len(peaks)), key=lambda x: indexed_peaks[x][1], reverse=True)
@@ -83,3 +84,4 @@ def deconvolute(
         dpeaks.append(best_result)
 
     return dpeaks
+    

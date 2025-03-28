@@ -4,3 +4,4 @@ streamlit==1.41.1
 matplotlib==3.10.0
 plotly==5.24.1
 pandas==2.2.3
+peptacular==2.2.1

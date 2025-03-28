@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import pandas as pd
 
 from src.msdecon.deconvolution import deconvolute
-from src.msdecon.constants import PROTON_MASS, AVERAGINE_PEPTIDE_ISOTOPE_MASS
+from src.msdecon.constants import PROTON_MASS, AVERAGINE_PEPTIDE_NEUTRON_MASS
 
 st.set_page_config(
     page_title="MsDecon",
@@ -73,7 +73,7 @@ with st.sidebar:
                                                        help='Maximum intensity decrease when navigating right (higher m/z)')
         charge_carrier = c1.number_input('Charge carrier mass', value=PROTON_MASS, step=None, format="%0.6f",
                                          help='The mass of the charge carrier (e.g., proton for ESI-MS)')
-        isotope_mass_offset = c2.number_input('Isotope mass', value=AVERAGINE_PEPTIDE_ISOTOPE_MASS, step=None, format="%0.6f",
+        isotope_mass_offset = c2.number_input('Isotope mass', value=AVERAGINE_PEPTIDE_NEUTRON_MASS, step=None, format="%0.6f",
                                                 help='The expected mass difference between isotopes '
                                                      '(Less than neutron due to differences in nuclear binding '
                                                      'energies of different elemenets).')

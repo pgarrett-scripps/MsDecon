@@ -135,6 +135,31 @@ class DeconvolutedPeak:
             gap_errors.append((expt_mz - theo_mz) / theo_mz * 1e6)
 
         return gap_errors
+    
+    @property
+    def normalized_intensities(self) -> List[float]:
+        """
+        Returns a list of normalized intensities for the isotopic envelope.
+        """
+        max_intensity = max(p.intensity for p in self.peaks)
+        return [p.intensity / max_intensity for p in self.peaks]
+    
+
+    @property
+    def intensities(self) -> List[float]:
+        """
+        Returns a list of intensities for the isotopic envelope.
+        """
+        return [p.intensity for p in self.peaks]
+    
+    def __len__(self) -> int:
+        """
+        Returns the number of peaks in the isotopic envelope.
+        """
+        return len(self.peaks)
+    
+    def __str__(self) -> str:
+        return f"DeconvolutedPeak: {self.peaks}, Charge: {self.charge}, Intensity: {self.total_intensity}"
 
 
 class GraphNode:
