@@ -5,9 +5,6 @@ Data structure classes and constants used throughout the package.
 import dataclasses
 from typing import List, Tuple, Optional
 
-NEUTRON_MASS = 1.00866491578
-PROTON_MASS = 1.007276466812
-
 
 @dataclasses.dataclass
 class Peak:
@@ -39,6 +36,8 @@ class DeconvolutedPeak:
     """
     peaks: List[Peak]
     charge: Optional[int]
+    isotope_mass: float
+    charge_carrier: float
 
     @property
     def base_peak(self) -> Peak:
@@ -82,21 +81,23 @@ class DeconvolutedPeak:
         """
         return len(self.peaks)
 
-    def base_peak_neutral_mass(self, charge_carrier: float = PROTON_MASS) -> Optional[float]:
+    @property
+    def base_peak_neutral_mass(self) -> Optional[float]:
         """
         Returns the neutral (uncharged) mass if charge is known.
         """
         if self.charge is None or self.base_peak.mz is None:
             return None
-        return self.base_peak.mz * self.charge - self.charge * charge_carrier
+        return self.base_peak.mz * self.charge - self.charge * self.charge_carrier
 
-    def largest_peak_neutral_mass(self, charge_carrier: float = PROTON_MASS) -> Optional[float]:
+    @property
+    def largest_peak_neutral_mass(self) -> Optional[float]:
         """
         Returns the neutral (uncharged) mass if charge is known.
         """
         if self.charge is None or self.largest_peak.mz is None:
             return None
-        return self.largest_peak.mz * self.charge - self.charge * charge_carrier
+        return self.largest_peak.mz * self.charge - self.charge * self.charge_carrier
 
     @property
     def isotope_gaps_mz(self) -> List[float]:
@@ -129,8 +130,9 @@ class DeconvolutedPeak:
         """
         gap_errors = []
         for i in range(1, len(self.peaks)):
-            gap_errors.append((self.peaks[i - 1].mz + (NEUTRON_MASS / self.charge) - self.peaks[i].mz) /
-                              self.peaks[i].mz * 1e6)
+            theo_mz = self.peaks[i - 1].mz + (self.isotope_mass / self.charge)
+            expt_mz = self.peaks[i].mz
+            gap_errors.append((expt_mz - theo_mz) / theo_mz * 1e6)
 
         return gap_errors
 

@@ -3,9 +3,8 @@ Graph construction and subgraph separation utilities.
 """
 
 import rustworkx as rx
-from typing import List, Tuple, Literal, Dict
-from .data_structures import Peak, GraphNode, GraphEdge, NEUTRON_MASS
-
+from typing import List, Tuple, Literal
+from .data_structures import Peak, GraphNode, GraphEdge
 
 def get_tolerance(mz: float, tolerance: float, tolerance_type: Literal['ppm', 'da']) -> float:
     """
@@ -22,7 +21,8 @@ def construct_graph(
         peaks: List[Tuple[float, float]],
         tolerance: float,
         tolerance_type: Literal['ppm', 'da'],
-        charge_range: Tuple[int, int]
+        charge_range: Tuple[int, int],
+        isotope_mass: float
 ) -> rx.PyGraph:
     """
     Constructs a rustworkx PyGraph from a list of (mz, intensity) peaks,
@@ -37,13 +37,13 @@ def construct_graph(
         graph[index].index = index
 
     # Determine the smallest and largest offset for the given charge range
-    min_isotope_offset = NEUTRON_MASS / charge_range[1]
-    max_isotope_offset = NEUTRON_MASS / charge_range[0]
+    min_isotope_offset = isotope_mass / charge_range[1]
+    max_isotope_offset = isotope_mass / charge_range[0]
 
     # Precompute valid offsets for each charge
     valid_isotope_offsets = []
     for charge in range(charge_range[0], charge_range[1] + 1):
-        valid_isotope_offsets.append((charge, NEUTRON_MASS / charge))
+        valid_isotope_offsets.append((charge, isotope_mass / charge))
 
     # Loop over peaks and connect them if they match an isotope offset
     for i in range(len(peaks)):

@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 import pandas as pd
 
 from src.msdecon.deconvolution import deconvolute
+from src.msdecon.constants import PROTON_MASS, AVERAGINE_PEPTIDE_ISOTOPE_MASS
 
 st.set_page_config(
     page_title="MsDecon",
@@ -31,48 +32,54 @@ with st.sidebar:
     Paste your centroided spectra, adjust the settings, and visualize the results. Source code: https://github.com/pgarrett-scripps/MsDecon
     """)
 
-
-
     # read default spectra 'default_spectra.txt'
     default_spectra = open('default_spectra.txt', 'r').read()
 
     # mz intensity\n
-    spectra = st.text_area('Paste spectra here', default_spectra, height=125,
-                           help='Paste the spectra in MS2 format: mz intensity\n')
-
     c1, c2 = st.columns(2)
 
-    tolerance_type = c1.selectbox('Tolerance type', ['ppm', 'da'], index=0,
+    spectra = c1.text_area('Paste spectra here', default_spectra, height=160,
+                           help='Paste the spectra in MS2 format: mz intensity\n')
+
+
+    c2.caption("Tolerance")
+    tolerance_type = c2.selectbox('Type', ['ppm', 'da'], index=0,
                                   help='The type of tolerance to use for deconvolution')
 
     if tolerance_type == 'ppm':
-        deconvolute_tolerance = c2.number_input('Tolerance (ppm)', value=50, step=1,
-                                               help='The tolerance to apply when assigning isotopic peaks')
+        deconvolute_tolerance = c2.number_input('Value', value=25, step=1, key='ppm',
+                                                help='The tolerance to apply when assigning isotopic peaks')
     else:
-        deconvolute_tolerance = c2.number_input('Tolerance (da)', value=0.005, step=0.001,
-                                            help='The tolerance to apply when assigning isotopic peaks')
+        deconvolute_tolerance = c2.number_input('Value', value=0.005, step=0.001, key='da',
+                                                help='The tolerance to apply when assigning isotopic peaks')
+
+    min_intensity = st.number_input('Min intensity', value=0)
+
 
     min_charge, max_charge = st.slider('Charge range', 1, 10, (1, 2),
                                        help='The min and max charge to consider for deconvolution.')
 
     with st.expander('Advanced Options'):
-        st.caption("Advanced deconvolution settings. The 'Min Intensity' filter is applied before deconvolution to exclude"
-                   " low-intensity peaks. The 'Min Left/Right Intensity Decrease' controls how the algorithm traces "
-                   "isotopic envelopes, starting from the most intense peak. Generally, peak intensities decrease "
-                   "gradually to the left (toward lower m/z), while larger drops are expected to the right ("
-                   "toward higher m/z).")
+        st.caption(
+            "Advanced deconvolution settings. The 'Min Intensity' filter is applied before deconvolution to exclude"
+            " low-intensity peaks. The 'Min Left/Right Intensity Decrease' controls how the algorithm traces "
+            "isotopic envelopes, starting from the most intense peak. Generally, peak intensities decrease "
+            "gradually to the left (toward lower m/z), while larger drops are expected to the right ("
+            "toward higher m/z).")
         c1, c2 = st.columns(2)
         max_left_intensity_decrease = c1.number_input('Max intensity decrease (Left)', value=0.65,
                                                       help='Maximum intensity decrease when navigating left (lower m/z)')
         max_right_intensity_decrease = c2.number_input('Max intensity decrease (Right)', value=0.95,
                                                        help='Maximum intensity decrease when navigating right (higher m/z)')
-        min_intensity = c1.number_input('Min intensity', value=0)
-        charge_carrier = c2.number_input('Charge carrier mass', value=1.007276, step=None, format="%0.6f",
+        charge_carrier = c1.number_input('Charge carrier mass', value=PROTON_MASS, step=None, format="%0.6f",
                                          help='The mass of the charge carrier (e.g., proton for ESI-MS)')
+        isotope_mass_offset = c2.number_input('Isotope mass', value=AVERAGINE_PEPTIDE_ISOTOPE_MASS, step=None, format="%0.6f",
+                                                help='The expected mass difference between isotopes '
+                                                     '(Less than neutron due to differences in nuclear binding '
+                                                     'energies of different elemenets).')
 
         show_gap_statistic = st.checkbox('Show Isotope Gap Statistics', value=False,
                                          help='Display a histogram of the isotope gaps between peaks in the deconvoluted spectrum')
-
 
     st.caption("""    
     #### Interactive Plot:  
@@ -112,7 +119,8 @@ def run_deconvolution(peaks, charge_range, tolerance, tolerance_type, max_left_d
         tolerance=tolerance,
         tolerance_type=tolerance_type,
         max_left_decrease=max_left_decrease,
-        max_right_decrease=max_right_decrease
+        max_right_decrease=max_right_decrease,
+        isotope_mass=isotope_mass_offset
     )
 
 
@@ -128,15 +136,12 @@ dpeaks = run_deconvolution(
 peaks_df = pd.DataFrame()
 peaks_df['base_mz'] = [dpeak.base_peak.mz for dpeak in dpeaks]
 peaks_df['total_intensity'] = [dpeak.total_intensity for dpeak in dpeaks]
-peaks_df['base_neutral_mass'] = [peak.base_peak_neutral_mass(charge_carrier) for peak in dpeaks]
+peaks_df['base_neutral_mass'] = [peak.base_peak_neutral_mass for peak in dpeaks]
 peaks_df['charge'] = [peak.charge for peak in dpeaks]
 peaks_df['num_peaks'] = [peak.num_peaks for peak in dpeaks]
 peaks_df['peak_mzs'] = [';'.join([f'{p.mz:.4f}' for p in peak.peaks]) for peak in dpeaks]
 peaks_df['peak_intensities'] = [';'.join([f'{p.intensity:.1f}' for p in peak.peaks]) for peak in dpeaks]
 peaks_df['gap_ppm_errors'] = [';'.join([f'{gap:.2f}' for gap in peak.isotope_gaps_ppm_error]) for peak in dpeaks]
-
-
-
 
 # Handle missing charges by filling with 0 or a placeholder value
 peaks_df['charge'] = peaks_df['charge'].fillna(0)  # Use 0 or a designated value for None
@@ -219,6 +224,7 @@ c2.metric('Deconvoluted Peaks', len(peaks_df), help='Number of peaks in the deco
 valid_peaks = peaks_df[peaks_df['charge'] != 0]
 c3.metric('Valid Peaks', len(valid_peaks), help='Number of peaks with a valid charge state')
 
+
 @st.fragment
 def display():
     min_peak_mz = min([peak[0] for peak in peaks])
@@ -229,6 +235,11 @@ def display():
 
     peaks_df_filtered = peaks_df[
         (peaks_df['base_mz'] >= filter_min_mz) & (peaks_df['base_mz'] <= filter_max_mz)]
+
+    if len(peaks_df_filtered) == 0:
+        st.error('No peaks found in the selected m/z range')
+        st.stop()
+
     max_intensity = max(peaks_df_filtered['total_intensity'])
     # zoom into plotly plot and filter df
 
@@ -242,8 +253,6 @@ def display():
     for errors in peaks_df_filtered['gap_ppm_errors']:
         if errors:
             all_gap_errors.extend([float(error) for error in errors.split(';')])
-
-
 
     st.dataframe(peaks_df_filtered, use_container_width=True, hide_index=True)
 
@@ -259,7 +268,6 @@ def display():
 
     # plot histogram of isotope gaps
     if show_gap_statistic:
-
         st.subheader('Isotope Gap Statistics', divider=True)
         # write a metric for eman, median and std of the gap errors
         c1, c2, c3 = st.columns(3)
