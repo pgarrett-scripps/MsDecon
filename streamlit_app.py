@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 import pandas as pd
 
 from src.msdecon.deconvolution import deconvolute
+from src.msdecon.isotope_profiles import score_isotope_profile
 from src.msdecon.constants import PROTON_MASS, AVERAGINE_PEPTIDE_NEUTRON_MASS
 
 st.set_page_config(
@@ -80,6 +81,13 @@ with st.sidebar:
 
         show_gap_statistic = st.checkbox('Show Isotope Gap Statistics', value=False,
                                          help='Display a histogram of the isotope gaps between peaks in the deconvoluted spectrum')
+        
+        show_isotope_scoring = st.checkbox('Show Isotope Scoring', value=True,
+                                          help='Display isotope scoring information for each deconvoluted peak')
+        
+        if show_isotope_scoring:
+            score_tolerance = c1.number_input('Scoring Tolerance', value=50, step=1,
+                                             help='Tolerance in ppm used for isotope profile scoring')
 
     st.caption("""    
     #### Interactive Plot:  
@@ -133,6 +141,28 @@ dpeaks = run_deconvolution(
     max_right_intensity_decrease
 )
 
+# Calculate isotope scores if enabled
+isotope_scores = []
+isotope_score_strings = []
+profile_compare_strings = []
+
+if 'show_isotope_scoring' in locals() and show_isotope_scoring:
+    for dpeak in dpeaks:
+        try:
+            score = score_isotope_profile(dpeak, score_tolerance)
+            isotope_scores.append(score.score)
+            isotope_score_strings.append(f"{score.score:.4f}")
+            profile_compare_strings.append(score.compare_str)
+        except Exception as e:
+            # Handle any exceptions that occur during scoring
+            isotope_scores.append(None)
+            isotope_score_strings.append("")
+            profile_compare_strings.append("")
+else:
+    isotope_scores = [None] * len(dpeaks)
+    isotope_score_strings = [""] * len(dpeaks)
+    profile_compare_strings = [""] * len(dpeaks)
+
 peaks_df = pd.DataFrame()
 peaks_df['base_mz'] = [dpeak.base_peak.mz for dpeak in dpeaks]
 peaks_df['total_intensity'] = [dpeak.total_intensity for dpeak in dpeaks]
@@ -142,6 +172,8 @@ peaks_df['num_peaks'] = [peak.num_peaks for peak in dpeaks]
 peaks_df['peak_mzs'] = [';'.join([f'{p.mz:.4f}' for p in peak.peaks]) for peak in dpeaks]
 peaks_df['peak_intensities'] = [';'.join([f'{p.intensity:.1f}' for p in peak.peaks]) for peak in dpeaks]
 peaks_df['gap_ppm_errors'] = [';'.join([f'{gap:.2f}' for gap in peak.isotope_gaps_ppm_error]) for peak in dpeaks]
+peaks_df['isotope_score'] = isotope_scores
+peaks_df['isotope_profile'] = profile_compare_strings
 
 # Handle missing charges by filling with 0 or a placeholder value
 peaks_df['charge'] = peaks_df['charge'].fillna(0)  # Use 0 or a designated value for None
@@ -177,6 +209,14 @@ for charge in unique_charges:
     mask = peaks_df['charge'] == charge
     mz_values = peaks_df['base_mz'][mask]
     intensity_values = peaks_df['total_intensity'][mask]
+    score_values = [score if score is not None else "" for score in peaks_df['isotope_score'][mask]]
+
+    hover_texts = []
+    for mz, intensity, score in zip(mz_values, intensity_values, score_values):
+        hover_text = f'Charge: {int(charge) if charge > 0 else "?"}<br>Base m/z: {mz:.4f}<br>Total Intensity: {intensity:.1f}'
+        if score != "":
+            hover_text += f'<br>Isotope Score: {score:.4f}'
+        hover_texts.extend([hover_text, hover_text, None])
 
     fig.add_trace(go.Scatter(
         x=sum([[mz, mz, None] for mz in mz_values], []),
@@ -184,17 +224,7 @@ for charge in unique_charges:
         mode='lines',
         name=f'+{int(charge)} Peaks' if charge > 0 else '+? Peaks',
         line=dict(color=charge_colors[charge], width=2),
-        hovertext=sum([
-            [
-                f'Charge: {charge}<br>Base m/z: {mz}<br>Total Intensity: {intensity}',
-                f'Charge: {charge}<br>Base m/z: {mz}<br>Total Intensity: {intensity}',
-                None
-            ]
-            for mz, intensity in zip(
-                mz_values,
-                intensity_values,
-            )
-        ], [])
+        hovertext=hover_texts
     ))
 
 fig.update_layout(
@@ -246,7 +276,7 @@ def display():
     fig.update_layout(xaxis=dict(range=[filter_min_mz, filter_max_mz]), yaxis=dict(range=[0, max_intensity]))
     st.plotly_chart(fig, use_container_width=True)
 
-    # set 0 chareg state to None:
+    # set 0 charge state to None:
     peaks_df_filtered['charge'] = peaks_df_filtered['charge'].replace(0, None)
 
     all_gap_errors = []
@@ -254,7 +284,37 @@ def display():
         if errors:
             all_gap_errors.extend([float(error) for error in errors.split(';')])
 
-    st.dataframe(peaks_df_filtered, use_container_width=True, hide_index=True)
+    # Isotope scoring visualization if enabled
+    if 'show_isotope_scoring' in locals() and show_isotope_scoring and not peaks_df_filtered['isotope_score'].isna().all():
+        st.subheader('Isotope Profile Visualization', divider=True)
+        
+        # Create a selectbox to choose a peak to visualize
+        valid_peaks = peaks_df_filtered.dropna(subset=['isotope_score'])
+        if not valid_peaks.empty:
+            peak_options = [f"m/z: {row['base_mz']:.4f}, z: {row['charge']}, Score: {row['isotope_score']:.4f}" 
+                           for _, row in valid_peaks.iterrows()]
+            
+            selected_peak = st.selectbox("Select a peak to visualize isotope profile:", 
+                                        options=peak_options)
+            
+            if selected_peak:
+                # Extract the index of the selected peak
+                peak_idx = peak_options.index(selected_peak)
+                selected_row = valid_peaks.iloc[peak_idx]
+                
+                # Display the isotope profile comparison
+                st.text(f"Isotope Profile Comparison for m/z: {selected_row['base_mz']:.4f}")
+                st.text(selected_row['isotope_profile'])
+        else:
+            st.info("No peaks with isotope scoring information available in the selected range.")
+
+    # Display dataframe with the results
+    display_columns = list(peaks_df_filtered.columns)
+    if 'isotope_profile' in display_columns:
+        # Remove the raw profile string from the display but keep the score
+        display_columns.remove('isotope_profile')
+    
+    st.dataframe(peaks_df_filtered[display_columns], use_container_width=True, hide_index=True)
 
     # download table
     st.download_button(
@@ -269,7 +329,7 @@ def display():
     # plot histogram of isotope gaps
     if show_gap_statistic:
         st.subheader('Isotope Gap Statistics', divider=True)
-        # write a metric for eman, median and std of the gap errors
+        # write a metric for mean, median and std of the gap errors
         c1, c2, c3 = st.columns(3)
         c1.metric('Mean Gap Error', f"{np.mean(all_gap_errors):.2f} ppm")
         c2.metric('Median Gap Error', f"{np.median(all_gap_errors):.2f} ppm")
@@ -284,6 +344,32 @@ def display():
         ))
 
         st.plotly_chart(fig_hist)
+    
+    # Add isotope score statistics if available
+    if 'show_isotope_scoring' in locals() and show_isotope_scoring:
+        valid_scores = [score for score in peaks_df_filtered['isotope_score'] if score is not None]
+        if valid_scores:
+            st.subheader('Isotope Score Statistics', divider=True)
+            c1, c2, c3 = st.columns(3)
+            c1.metric('Mean Isotope Score', f"{np.mean(valid_scores):.4f}")
+            c2.metric('Median Isotope Score', f"{np.median(valid_scores):.4f}")
+            c3.metric('Std. Dev. Isotope Score', f"{np.std(valid_scores):.4f}")
+            
+            # Histogram of isotope scores
+            fig_score_hist = go.Figure()
+            fig_score_hist.add_trace(go.Histogram(
+                x=valid_scores,
+                nbinsx=30,
+                marker_color='green',
+                opacity=0.75
+            ))
+            fig_score_hist.update_layout(
+                title='Distribution of Isotope Scores',
+                xaxis_title='Score',
+                yaxis_title='Count'
+            )
+            
+            st.plotly_chart(fig_score_hist)
 
 
 display()

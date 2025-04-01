@@ -1,6 +1,6 @@
 from msdecon.isotope_profiles import get_theoretical_isotope_profile, score_isotope_profile
 from msdecon.data_structures import DeconvolutedPeak, Peak
-from src.msdecon.deconvolution import deconvolute
+from msdecon.deconvolution import deconvolute
 
 
 # laod default_spectra.txt
