@@ -9,6 +9,7 @@ authors = [
 ]
 description = "A python package for isotopic envelope deconvolution in MS data."
 readme = "README.md"
+license = {file = "LICENSE"}
 keywords = ["mass spectrometry", "isotope", "deconvolution"]
 classifiers = [
     "Programming Language :: Python :: 3",
